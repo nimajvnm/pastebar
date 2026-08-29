@@ -8,6 +8,22 @@ import AppKit
 /// that a *click* on the panel does not reorder the user's other windows, and
 /// that the panel behaves like a utility surface rather than a document window.
 final class HistoryPanel: NSPanel {
+    /// The window is transparent so its corners can be rounded, which leaves
+    /// nothing drawing the surface the content sits on. The menu bar dropdown
+    /// inherits that material from the window the system makes for it; a panel
+    /// we construct ourselves has to bring its own.
+    private let backdrop: NSVisualEffectView = {
+        let view = NSVisualEffectView()
+        view.material = .popover
+        view.blendingMode = .behindWindow
+        view.state = .active
+        view.wantsLayer = true
+        view.layer?.cornerRadius = 12
+        view.layer?.cornerCurve = .continuous
+        view.layer?.masksToBounds = true
+        return view
+    }()
+
     init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
@@ -36,7 +52,23 @@ final class HistoryPanel: NSPanel {
         hidesOnDeactivate = false
         isReleasedWhenClosed = false
         animationBehavior = .utilityWindow
+
+        // Clear plus non-opaque is what lets the rounded backdrop below show
+        // through instead of being boxed in by a square opaque frame.
         backgroundColor = .clear
+        isOpaque = false
+        hasShadow = true
+        contentView = backdrop
+    }
+
+    /// Layers `view` over the backdrop. Callers must use this rather than
+    /// assigning `contentView`, which would replace the backdrop and leave the
+    /// panel see-through again.
+    func install(content view: NSView) {
+        backdrop.subviews.forEach { $0.removeFromSuperview() }
+        view.frame = backdrop.bounds
+        view.autoresizingMask = [.width, .height]
+        backdrop.addSubview(view)
     }
 
     /// NSPanel refuses key status in some configurations; a search field that
