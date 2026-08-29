@@ -11,6 +11,8 @@ struct PasteBarApp: App {
         UserDefaults.standard.register(defaults: Preferences.registrationDefaults)
 
         let model = AppModel()
+        // The stored value only becomes visible once it is pushed to NSApp.
+        Preferences.applyActivationPolicy(model.preferences.showsDockIcon)
         let preferences = PreferencesWindowController(model: model)
         _model = State(initialValue: model)
         _preferences = State(initialValue: preferences)
@@ -24,7 +26,12 @@ struct PasteBarApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra {
+        // Hidden by default. `isInserted` keeps the scene valid while the
+        // status item is absent, so the hotkey path is unaffected either way.
+        MenuBarExtra(isInserted: Binding(
+            get: { model.preferences.showsMenuBarIcon },
+            set: { model.preferences.showsMenuBarIcon = $0 }
+        )) {
             // Copy-only from the menu bar: opening this dropdown means clicking
             // the status item, which already made PasteBar frontmost, so there
             // is no earlier app to paste into.

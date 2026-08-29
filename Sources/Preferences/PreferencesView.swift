@@ -33,6 +33,15 @@ private struct GeneralTab: View {
             }
 
             Section {
+                Toggle("Show icon in the Dock", isOn: $preferences.showsDockIcon)
+                Toggle("Show icon in the menu bar",
+                       isOn: $preferences.showsMenuBarIcon)
+                Text("With this off, PasteBar is reachable only by its hotkey. Quit stays available in the panel's footer.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 Toggle("Paste automatically after choosing an entry",
                        isOn: $preferences.pastesAutomatically)
                 Text("When off, entries are only copied to the clipboard. Option-Return does this for a single entry either way.")

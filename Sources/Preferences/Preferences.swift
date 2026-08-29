@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -7,6 +8,8 @@ enum PreferenceKey {
     static let maxItems = "retentionMaxItems"
     static let maxAgeDays = "retentionMaxAgeDays"
     static let maxTotalMegabytes = "retentionMaxTotalMegabytes"
+    static let showsMenuBarIcon = "showsMenuBarIcon"
+    static let showsDockIcon = "showsDockIcon"
 }
 
 /// User-facing settings, mirrored into `UserDefaults` on write.
@@ -23,6 +26,8 @@ final class Preferences {
         PreferenceKey.maxItems: 10_000,
         PreferenceKey.maxAgeDays: 30,
         PreferenceKey.maxTotalMegabytes: 512,
+        PreferenceKey.showsMenuBarIcon: false,
+        PreferenceKey.showsDockIcon: true,
     ]
 
     private let defaults: UserDefaults
@@ -31,6 +36,28 @@ final class Preferences {
     /// genuinely prefer to press Command-V themselves.
     var pastesAutomatically: Bool {
         didSet { defaults.set(pastesAutomatically, forKey: PreferenceKey.pastesAutomatically) }
+    }
+
+    /// The panel and its hotkey are the real interface, so the status item is
+    /// optional. With this off and `LSUIElement` set, PasteBar has no visible
+    /// surface at all — Quit lives in the panel footer.
+    var showsMenuBarIcon: Bool {
+        didSet { defaults.set(showsMenuBarIcon, forKey: PreferenceKey.showsMenuBarIcon) }
+    }
+
+    /// `LSUIElement` starts every launch as an accessory, which is what keeps
+    /// PasteBar out of the Dock and the app switcher. Promoting the activation
+    /// policy at runtime is the only way to show a Dock icon without giving up
+    /// that default, and it takes effect immediately — no relaunch.
+    var showsDockIcon: Bool {
+        didSet {
+            defaults.set(showsDockIcon, forKey: PreferenceKey.showsDockIcon)
+            Self.applyActivationPolicy(showsDockIcon)
+        }
+    }
+
+    static func applyActivationPolicy(_ showsDockIcon: Bool) {
+        NSApplication.shared.setActivationPolicy(showsDockIcon ? .regular : .accessory)
     }
 
     /// Apps whose copies are never recorded, on top of the type-based rules in
@@ -58,6 +85,8 @@ final class Preferences {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         pastesAutomatically = defaults.bool(forKey: PreferenceKey.pastesAutomatically)
+        showsMenuBarIcon = defaults.bool(forKey: PreferenceKey.showsMenuBarIcon)
+        showsDockIcon = defaults.bool(forKey: PreferenceKey.showsDockIcon)
         excludedBundleIdentifiers = defaults
             .stringArray(forKey: PreferenceKey.excludedBundleIdentifiers) ?? []
         maxItems = defaults.integer(forKey: PreferenceKey.maxItems)

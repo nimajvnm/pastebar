@@ -29,6 +29,10 @@ targets:
     platform: macOS
     sources:
       - path: Sources
+        # The 1254px source logo is build input, not something to ship inside
+        # the bundle — Assets.xcassets already carries the rendered sizes.
+        excludes:
+          - "assets/**"
     dependencies:
       - package: GRDB
         product: GRDB
@@ -39,6 +43,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.pastebar.PasteBar
         PRODUCT_NAME: PasteBar
         GENERATE_INFOPLIST_FILE: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # Menu bar only: no Dock icon, no main menu.
         INFOPLIST_KEY_LSUIElement: YES
         INFOPLIST_KEY_CFBundleDisplayName: PasteBar
