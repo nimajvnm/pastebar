@@ -8,6 +8,10 @@
 
 Everything you copy, one hotkey away — including the text inside your screenshots.
 
+[**Download PasteBar 0.1.0**](https://github.com/nimajvnm/pastebar/releases/latest/download/PasteBar-0.1.0.dmg)
+&nbsp;·&nbsp;
+[Release notes](https://github.com/nimajvnm/pastebar/releases/latest)
+
 <img src="docs/panel.png" width="760" alt="The PasteBar history panel">
 
 </div>
@@ -50,7 +54,9 @@ macOS 14 (Sonoma) or later. Apple silicon.
 
 ### From the DMG
 
-1. Open `PasteBar-0.1.0.dmg` and drag **PasteBar** to **Applications**.
+1. Download the latest
+   [`PasteBar-0.1.0.dmg`](https://github.com/nimajvnm/pastebar/releases/latest/download/PasteBar-0.1.0.dmg),
+   open it, and drag **PasteBar** to **Applications**.
 2. The build is signed ad-hoc rather than with a paid Apple Developer ID, so
    Gatekeeper will not open it on a double-click. **Right-click the app →
    Open**, then confirm. You only do this once.
