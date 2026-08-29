@@ -19,6 +19,14 @@ enum ClipboardWriter {
         pasteboard.writeObjects([item])
     }
 
+    /// Writes text and nothing else, so the receiving app has no richer
+    /// representation to prefer and pastes unstyled.
+    static func writePlainText(_ text: String,
+                               to pasteboard: NSPasteboard = .general) {
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+    }
+
     private static func fileURLs(in content: ClipboardContent) -> [URL] {
         guard let list = content.representations
             .first(where: { $0.type == Representation.fileURLList }),

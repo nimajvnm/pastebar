@@ -90,6 +90,29 @@ struct ClipboardContent: Hashable {
     }
 }
 
+extension ClipboardContent {
+    /// The unformatted text of this entry, or nil if it has none.
+    ///
+    /// Read from the pasteboard's own string representation rather than
+    /// `fullText`: that column is a truncated search excerpt, and pasting it
+    /// would silently hand back a clipped copy of what the user copied.
+    var plainText: String? {
+        if let utf8 = representations.first(where: {
+            $0.type == NSPasteboard.PasteboardType.string.rawValue
+        }), let text = String(data: utf8.data, encoding: .utf8) {
+            return text
+        }
+        // Some mail clients put RTF on the pasteboard and nothing else.
+        if let rtf = representations.first(where: {
+            $0.type == NSPasteboard.PasteboardType.rtf.rawValue
+        }), let attributed = NSAttributedString(rtf: rtf.data,
+                                                documentAttributes: nil) {
+            return attributed.string
+        }
+        return nil
+    }
+}
+
 extension Sequence where Element == UInt8 {
     var hexString: String {
         map { String(format: "%02x", $0) }.joined()

@@ -62,7 +62,8 @@ extension ItemRecord {
                              copyCount: copyCount,
                              isPinned: isPinned,
                              byteCount: byteCount,
-                             thumbnail: thumbnail)
+                             thumbnail: thumbnail,
+                             hasIndexedText: !fullText.isEmpty)
     }
 }
 

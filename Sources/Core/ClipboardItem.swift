@@ -21,4 +21,8 @@ struct ClipboardItem: Identifiable, Hashable {
     /// A few kilobytes at most, so 500 visible rows cost a couple of megabytes
     /// rather than a couple of hundred.
     let thumbnail: Data?
+    /// True when the row has indexed text beyond its preview. For an image that
+    /// means text recognition found something, which is what gates the
+    /// "Copy Text from Image" action. Defaulted so older call sites still build.
+    var hasIndexedText: Bool = false
 }

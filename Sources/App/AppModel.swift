@@ -1,11 +1,15 @@
 import AppKit
 import Foundation
 import Observation
+import OSLog
 
 /// Owns the capture pipeline, the store and the history the UI renders.
 @MainActor
 @Observable
 final class AppModel {
+    private static let log = Logger(subsystem: "com.pastebar.PasteBar",
+                                    category: "model")
+
     let history: ClipboardHistory
     let preview: ContentPreview
     let preferences: Preferences
@@ -81,9 +85,31 @@ final class AppModel {
     private func record(content: ClipboardContent, source: SourceApp?) {
         guard let store else { return }
         do {
-            try store.record(content: content, source: source)
+            let id = try store.record(content: content, source: source)
+            recogniseText(for: id, in: content)
         } catch {
-            NSLog("PasteBar: failed to record clipboard change: \(error)")
+            Self.log.error("failed to record clipboard change: \(error, privacy: .public)")
+        }
+    }
+
+    /// Reads any text in a copied image and files it under the entry's
+    /// `fullText`, which the FTS5 index already covers — so screenshots become
+    /// searchable by their contents.
+    ///
+    /// Deliberately after the insert and off the main actor: recognition takes
+    /// long enough to be felt, and the entry must appear in the list the
+    /// instant it is copied whether or not it holds any text.
+    private func recogniseText(for itemID: Int64, in content: ClipboardContent) {
+        guard itemID != 0,
+              content.kind == .image,
+              content.fullText.isEmpty,
+              let imageData = content.representations.first?.data
+        else { return }
+
+        Task.detached(priority: .utility) { [store] in
+            let text = await TextRecognizer.text(in: imageData)
+            guard !text.isEmpty else { return }
+            try? store?.setFullText(text, itemID: itemID)
         }
     }
 
@@ -135,6 +161,72 @@ final class AppModel {
 
         // Record it anyway, so re-copying an old entry moves it back to the top.
         record(content: content, source: item.source)
+        return true
+    }
+
+    /// Puts an entry on the pasteboard as unstyled text.
+    ///
+    /// Unlike `copyToPasteboard` this does not record: the entry it came from
+    /// is already in history, and filing a second, near-identical row every
+    /// time someone strips formatting would bury the list.
+    @discardableResult
+    func copyPlainText(_ item: ClipboardItem) -> Bool {
+        guard let store,
+              let content = try? store.content(for: item.id),
+              let text = content.plainText
+        else { return false }
+
+        ClipboardWriter.writePlainText(text)
+        monitor.suppressCurrentChange()
+        return true
+    }
+
+    /// Applies `transform` and leaves the result on the pasteboard.
+    @discardableResult
+    func copyTransformed(_ item: ClipboardItem,
+                         using transform: ContentTransform) -> Bool {
+        guard let store,
+              let content = try? store.content(for: item.id),
+              let text = content.plainText,
+              let transformed = transform.apply(to: text)
+        else { return false }
+
+        ClipboardWriter.writePlainText(transformed)
+        monitor.suppressCurrentChange()
+        return true
+    }
+
+    /// The transforms that would actually change this entry, so the menu never
+    /// offers "Format JSON" on a shopping list.
+    func availableTransforms(for item: ClipboardItem) -> [ContentTransform] {
+        guard item.kind == .text || item.kind == .richText,
+              let store,
+              let content = try? store.content(for: item.id),
+              let text = content.plainText
+        else { return [] }
+
+        return ContentTransform.allCases.filter { transform in
+            switch transform {
+            case .plainText: item.kind == .richText
+            default: transform.apply(to: text) != nil
+            }
+        }
+    }
+
+    /// Text recognised from a copied image, if any was found.
+    func recognisedText(for item: ClipboardItem) -> String? {
+        guard item.kind == .image, item.hasIndexedText, let store
+        else { return nil }
+        guard let text = try? store.fullText(for: item.id), !text.isEmpty
+        else { return nil }
+        return text
+    }
+
+    @discardableResult
+    func copyRecognisedText(_ item: ClipboardItem) -> Bool {
+        guard let text = recognisedText(for: item) else { return false }
+        ClipboardWriter.writePlainText(text)
+        monitor.suppressCurrentChange()
         return true
     }
 

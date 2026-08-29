@@ -26,33 +26,101 @@ final class ClipboardStore: Sendable {
     ///
     /// An empty `query` skips FTS entirely rather than matching everything,
     /// because a MATCH against every row is far slower than a plain index scan.
-    func fetchItems(_ db: Database, query: String, limit: Int) throws -> [ClipboardItem] {
+    func fetchItems(_ db: Database,
+                    query: String,
+                    kinds: [ClipboardKind]? = nil,
+                    sourceBundleIdentifier: String? = nil,
+                    limit: Int) throws -> [ClipboardItem] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Built as fragments so the filters compose with either branch below
+        // rather than each branch growing its own combinations.
+        var conditions: [String] = []
+        var filterArguments: [any DatabaseValueConvertible] = []
+        if let kinds, !kinds.isEmpty {
+            let placeholders = Array(repeating: "?", count: kinds.count)
+                .joined(separator: ", ")
+            conditions.append("item.kind IN (\(placeholders))")
+            filterArguments.append(contentsOf: kinds.map(\.rawValue))
+        }
+        if let sourceBundleIdentifier {
+            conditions.append("item.sourceBundleIdentifier = ?")
+            filterArguments.append(sourceBundleIdentifier)
+        }
 
         let records: [ItemRecord]
         if trimmed.isEmpty {
+            let whereClause = conditions.isEmpty
+                ? ""
+                : "WHERE " + conditions.joined(separator: " AND ")
             records = try ItemRecord.fetchAll(db, sql: """
-                SELECT * FROM clipboardItem
-                 ORDER BY isPinned DESC, lastCopiedAt DESC
+                SELECT item.* FROM clipboardItem item
+                \(whereClause)
+                 ORDER BY item.isPinned DESC, item.lastCopiedAt DESC
                  LIMIT ?
-                """, arguments: [limit])
+                """, arguments: StatementArguments(filterArguments + [limit]))
         } else if let pattern = FTS5Pattern(matchingAllPrefixesIn: trimmed) {
             // Prefix matching on every token: typing "inv" finds "invoice"
             // before the word is finished, which is what search-as-you-type has
             // to do to feel instant.
+            let andClause = conditions.isEmpty
+                ? ""
+                : "AND " + conditions.joined(separator: " AND ")
+            let arguments: [any DatabaseValueConvertible] =
+                [pattern] + filterArguments + [limit]
             records = try ItemRecord.fetchAll(db, sql: """
                 SELECT item.* FROM clipboardItem item
                   JOIN clipboardItemSearch search ON search.rowid = item.id
-                 WHERE clipboardItemSearch MATCH ?
+                 WHERE clipboardItemSearch MATCH ? \(andClause)
                  ORDER BY item.isPinned DESC, item.lastCopiedAt DESC
                  LIMIT ?
-                """, arguments: [pattern, limit])
+                """, arguments: StatementArguments(arguments))
         } else {
             // The query was all punctuation and produced no tokens.
             records = []
         }
 
         return records.compactMap { $0.toItem() }
+    }
+
+    /// The apps that actually appear in history, for the source filter. Reading
+    /// the column beats asking the system for running apps: an entry copied
+    /// from something since quit still deserves to be filterable.
+    func sources(_ db: Database) throws -> [SourceApp] {
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT DISTINCT sourceBundleIdentifier AS bundleIdentifier,
+                   sourceName AS name
+              FROM clipboardItem
+             WHERE sourceBundleIdentifier IS NOT NULL
+             ORDER BY sourceName COLLATE NOCASE
+            """)
+        return rows.compactMap { row in
+            guard let bundleIdentifier: String = row["bundleIdentifier"]
+            else { return nil }
+            let name: String? = row["name"]
+            return SourceApp(bundleIdentifier: bundleIdentifier,
+                             localizedName: name ?? bundleIdentifier)
+        }
+    }
+
+    /// Text recognised from an image, written back after the entry was already
+    /// saved. The FTS5 update trigger reindexes the row, so the screenshot
+    /// becomes searchable the moment this lands.
+    func setFullText(_ text: String, itemID: Int64) throws {
+        try database.write { db in
+            try db.execute(
+                sql: "UPDATE clipboardItem SET fullText = ? WHERE id = ?",
+                arguments: [text, itemID])
+        }
+    }
+
+    func fullText(for itemID: Int64) throws -> String? {
+        try database.read { db in
+            try String.fetchOne(
+                db,
+                sql: "SELECT fullText FROM clipboardItem WHERE id = ?",
+                arguments: [itemID])
+        }
     }
 
     /// Loads the payload bytes for one entry. Called at paste time, not at

@@ -25,6 +25,28 @@ final class ClipboardHistory {
         }
     }
 
+    /// Narrows the list to one kind. Nil means everything.
+    var kindFilter: ClipboardKind? {
+        didSet {
+            guard kindFilter != oldValue else { return }
+            scheduleObservationRestart()
+        }
+    }
+
+    /// Bundle identifier of the app a copy came from. Nil means any app.
+    var sourceFilter: String? {
+        didSet {
+            guard sourceFilter != oldValue else { return }
+            scheduleObservationRestart()
+        }
+    }
+
+    /// Apps seen in history, for the filter menu. Refreshed when the panel
+    /// opens rather than observed: it changes far more slowly than the list.
+    private(set) var sources: [SourceApp] = []
+
+    var hasActiveFilter: Bool { kindFilter != nil || sourceFilter != nil }
+
     /// How many rows the list holds. The panel shows a few dozen at a time; a
     /// larger window just means more scrolling before results run out.
     var pageSize: Int = 500
@@ -52,6 +74,16 @@ final class ClipboardHistory {
         try? store?.deleteUnpinned()
     }
 
+    func clearFilters() {
+        kindFilter = nil
+        sourceFilter = nil
+    }
+
+    func refreshSources() {
+        guard let store else { return }
+        sources = (try? store.database.read { try store.sources($0) }) ?? []
+    }
+
     // MARK: - Observation
 
     /// Debounced so a burst of keystrokes tears down and rebuilds the
@@ -72,9 +104,22 @@ final class ClipboardHistory {
 
         let query = searchText
         let limit = pageSize
+        // Rich text rides along with plain: the split is about what sits on
+        // the pasteboard, not about what the user thinks they copied, and
+        // hiding styled text under "Text" would just look like data loss.
+        let kinds: [ClipboardKind]? = switch kindFilter {
+        case .none: nil
+        case .text: [.text, .richText]
+        case .some(let only): [only]
+        }
+        let source = sourceFilter
 
         let observation = ValueObservation.tracking { db in
-            try store.fetchItems(db, query: query, limit: limit)
+            try store.fetchItems(db,
+                                 query: query,
+                                 kinds: kinds,
+                                 sourceBundleIdentifier: source,
+                                 limit: limit)
         }
 
         // .immediate delivers the first value synchronously on this (main)

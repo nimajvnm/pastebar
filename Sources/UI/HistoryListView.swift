@@ -32,6 +32,8 @@ struct HistoryListView: View {
                 }
                 searchField(text: $history.searchText)
                 Divider()
+                filterBar
+                Divider()
                 HStack(spacing: 0) {
                     Group {
                         if history.items.isEmpty {
@@ -112,6 +114,134 @@ struct HistoryListView: View {
         .background(Color.orange.opacity(0.10))
     }
 
+    // MARK: - Filters
+
+    /// Scope chips plus a source menu. Hidden in the menu bar dropdown, which
+    /// is 340pt wide and has no room to spare.
+    @ViewBuilder
+    private var filterBar: some View {
+        if showsPreview {
+            HStack(spacing: 6) {
+                kindChip(nil, label: "All", systemImage: "square.grid.2x2")
+                kindChip(.text, label: "Text", systemImage: "textformat")
+                kindChip(.image, label: "Images", systemImage: "photo")
+                kindChip(.files, label: "Files", systemImage: "doc")
+
+                Spacer(minLength: 0)
+
+                sourceMenu
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+        }
+    }
+
+    /// `.richText` rides along with `.text`: the distinction is about what is
+    /// on the pasteboard, not about what the user thinks they copied.
+    private func kindChip(_ kind: ClipboardKind?,
+                          label: String,
+                          systemImage: String) -> some View {
+        let isSelected = model.history.kindFilter == kind
+        return Button {
+            model.history.kindFilter = kind
+        } label: {
+            Label(label, systemImage: systemImage)
+                .font(.caption)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule().fill(isSelected
+                                   ? Color.accentColor.opacity(0.25)
+                                   : Color.secondary.opacity(0.10))
+                )
+                .overlay(
+                    Capsule().stroke(isSelected
+                                     ? Color.accentColor.opacity(0.6)
+                                     : .clear)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var sourceMenu: some View {
+        Menu {
+            Button("Any app") { model.history.sourceFilter = nil }
+            if !model.history.sources.isEmpty {
+                Divider()
+                ForEach(model.history.sources, id: \.bundleIdentifier) { source in
+                    Button(source.localizedName) {
+                        model.history.sourceFilter = source.bundleIdentifier
+                    }
+                }
+            }
+        } label: {
+            Label(selectedSourceName ?? "Any app", systemImage: "app.badge")
+                .font(.caption)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+    }
+
+    private var selectedSourceName: String? {
+        guard let identifier = model.history.sourceFilter else { return nil }
+        return model.history.sources
+            .first { $0.bundleIdentifier == identifier }?
+            .localizedName ?? identifier
+    }
+
+    // MARK: - Row menu
+
+    @ViewBuilder
+    private func menu(for item: ClipboardItem) -> some View {
+        Button("Paste") { onActivate(item) }
+        Button("Copy only") {
+            model.copyToPasteboard(item)
+            onDismiss()
+        }
+
+        let transforms = model.availableTransforms(for: item)
+        if !transforms.isEmpty {
+            Divider()
+            ForEach(transforms) { transform in
+                Button {
+                    model.copyTransformed(item, using: transform)
+                    onDismiss()
+                } label: {
+                    Label(transform.title, systemImage: transform.systemImage)
+                }
+            }
+        }
+
+        if model.recognisedText(for: item) != nil {
+            Divider()
+            Button {
+                model.copyRecognisedText(item)
+                onDismiss()
+            } label: {
+                Label("Copy Text from Image", systemImage: "text.viewfinder")
+            }
+        }
+
+        let actions = SmartAction.detect(in: item.previewText)
+        if !actions.isEmpty {
+            Divider()
+            ForEach(actions) { action in
+                Button {
+                    action.perform()
+                    onDismiss()
+                } label: {
+                    Label(action.title, systemImage: action.systemImage)
+                }
+            }
+        }
+
+        Divider()
+        Button(item.isPinned ? "Unpin" : "Pin") {
+            model.history.setPinned(!item.isPinned, for: item)
+        }
+        Button("Delete") { model.history.delete(item) }
+    }
+
     // MARK: - Search
 
     private func searchField(text: Binding<String>) -> some View {
@@ -154,18 +284,7 @@ struct HistoryListView: View {
                         // keys never disagree about what Return will paste.
                         .onHover { if $0 { model.selectedIndex = index } }
                         .onTapGesture { onActivate(item) }
-                        .contextMenu {
-                            Button("Paste") { onActivate(item) }
-                            Button("Copy only") {
-                                model.copyToPasteboard(item)
-                                onDismiss()
-                            }
-                            Divider()
-                            Button(item.isPinned ? "Unpin" : "Pin") {
-                                model.history.setPinned(!item.isPinned, for: item)
-                            }
-                            Button("Delete") { model.history.delete(item) }
-                        }
+                        .contextMenu { menu(for: item) }
                     }
                 }
                 .padding(6)
