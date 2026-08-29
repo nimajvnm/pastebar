@@ -60,7 +60,7 @@ final class AccessibilityPermission {
     private func startPolling() {
         guard timer == nil else { return }
         let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated { _ = self?.refresh() }
         }
         timer.tolerance = 0.5
         RunLoop.main.add(timer, forMode: .common)
