@@ -52,6 +52,11 @@ enum SmartAction: Identifiable {
 
     // MARK: - Detection
 
+    /// Built once. Detection runs for every visible row on every layout pass,
+    /// and constructing a detector each time is not free.
+    private static let linkDetector = try? NSDataDetector(
+        types: NSTextCheckingResult.CheckingType.link.rawValue)
+
     /// At most one action per category, because a menu that grows with the
     /// number of links in a paragraph stops being a menu.
     static func detect(in text: String) -> [SmartAction] {
@@ -61,9 +66,7 @@ enum SmartAction: Identifiable {
         var actions: [SmartAction] = []
         if let colour = colourAction(in: trimmed) { actions.append(colour) }
 
-        guard let detector = try? NSDataDetector(
-            types: NSTextCheckingResult.CheckingType.link.rawValue)
-        else { return actions }
+        guard let detector = Self.linkDetector else { return actions }
 
         let range = NSRange(trimmed.startIndex..., in: trimmed)
         var seenLink = false

@@ -196,21 +196,24 @@ final class AppModel {
         return true
     }
 
-    /// The transforms that would actually change this entry, so the menu never
-    /// offers "Format JSON" on a shopping list.
-    func availableTransforms(for item: ClipboardItem) -> [ContentTransform] {
-        guard item.kind == .text || item.kind == .richText,
-              let store,
-              let content = try? store.content(for: item.id),
-              let text = content.plainText
-        else { return [] }
-
-        return ContentTransform.allCases.filter { transform in
-            switch transform {
-            case .plainText: item.kind == .richText
-            default: transform.apply(to: text) != nil
-            }
+    /// The transforms to offer for `item`, decided purely from data already in
+    /// memory.
+    ///
+    /// This is called from inside `.contextMenu`, which SwiftUI builds during
+    /// layout for *every visible row* — not when the menu is opened. Loading
+    /// payloads here read blobs off disk on the main thread for rows nobody
+    /// asked about, and any failure in that work took the whole app down.
+    /// `copyTransformed` does the real check when one is actually chosen.
+    func transforms(for item: ClipboardItem) -> [ContentTransform] {
+        ContentTransform.allCases.filter {
+            $0.appliesTo(kind: item.kind, previewText: item.previewText)
         }
+    }
+
+    /// Whether to offer "Copy Text from Image", without reading the text. The
+    /// flag rides along on the row, so this stays free.
+    func hasRecognisedText(for item: ClipboardItem) -> Bool {
+        item.kind == .image && item.hasIndexedText
     }
 
     /// Text recognised from a copied image, if any was found.

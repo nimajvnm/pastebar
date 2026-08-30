@@ -199,7 +199,7 @@ struct HistoryListView: View {
             onDismiss()
         }
 
-        let transforms = model.availableTransforms(for: item)
+        let transforms = model.transforms(for: item)
         if !transforms.isEmpty {
             Divider()
             ForEach(transforms) { transform in
@@ -212,7 +212,7 @@ struct HistoryListView: View {
             }
         }
 
-        if model.recognisedText(for: item) != nil {
+        if model.hasRecognisedText(for: item) {
             Divider()
             Button {
                 model.copyRecognisedText(item)

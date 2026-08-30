@@ -36,6 +36,29 @@ enum ContentTransform: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Cheap applicability test, safe to call while building a menu.
+    ///
+    /// Menus are constructed during view layout for every visible row, so this
+    /// must not touch the store. It decides from the kind and the preview text
+    /// alone and errs toward offering the item; `apply(to:)` re-checks against
+    /// the real payload when one is actually chosen.
+    func appliesTo(kind: ClipboardKind, previewText: String) -> Bool {
+        switch self {
+        case .plainText:
+            return kind == .richText
+        case .trimmed, .upperCase, .lowerCase:
+            return kind == .text || kind == .richText
+        case .prettyJSON:
+            guard kind == .text || kind == .richText else { return false }
+            // previewText is truncated, but never at the front, so the opening
+            // brace is always intact.
+            let first = previewText
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .first
+            return first == "{" || first == "["
+        }
+    }
+
     /// Returns nil when the transform does not apply — asking to format
     /// something that is not JSON should leave the menu item out rather than
     /// silently hand back the input unchanged.
@@ -59,11 +82,17 @@ enum ContentTransform: String, CaseIterable, Identifiable {
 
     /// `.sortedKeys` so the same object always formats identically; diffing two
     /// pasted payloads is most of why anyone reaches for this.
+    ///
+    /// Only whole objects and arrays are accepted. Reading with
+    /// `.fragmentsAllowed` turns a bare `648445` into an NSNumber, and writing
+    /// that back raises `NSInvalidArgumentException` — an Objective-C exception
+    /// that `try?` cannot catch and that terminates the process.
     private static func prettyPrintedJSON(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let data = trimmed.data(using: .utf8),
-              let parsed = try? JSONSerialization.jsonObject(
-                  with: data, options: [.fragmentsAllowed]),
+        guard trimmed.first == "{" || trimmed.first == "[",
+              let data = trimmed.data(using: .utf8),
+              let parsed = try? JSONSerialization.jsonObject(with: data),
+              JSONSerialization.isValidJSONObject(parsed),
               let pretty = try? JSONSerialization.data(
                   withJSONObject: parsed,
                   options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]),
