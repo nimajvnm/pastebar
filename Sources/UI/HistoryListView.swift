@@ -269,32 +269,27 @@ struct HistoryListView: View {
     // MARK: - List
 
     private var list: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 1) {
-                    ForEach(Array(model.history.items.enumerated()), id: \.element.id) {
-                        index, item in
-                        ClipboardRowView(
-                            item: item,
-                            isHighlighted: index == model.selectedIndex,
-                            positionHint: index < 9 ? index + 1 : nil
-                        )
-                        .id(item.id)
-                        // Hover moves the selection so the mouse and the arrow
-                        // keys never disagree about what Return will paste.
-                        .onHover { if $0 { model.selectedIndex = index } }
-                        .onTapGesture { onActivate(item) }
-                        .contextMenu { menu(for: item) }
-                    }
-                }
-                .padding(6)
-            }
-            .onChange(of: model.selectedIndex) {
-                guard let item = model.selectedItem else { return }
-                withAnimation(.easeOut(duration: 0.1)) {
-                    proxy.scrollTo(item.id, anchor: .center)
+        // The list never scrolls itself when the selection moves: re-centring
+        // on every change yanked the rows out from under the pointer, since
+        // hovering moves the selection too. Scrolling stays the user's.
+        ScrollView {
+            LazyVStack(spacing: 1) {
+                ForEach(Array(model.history.items.enumerated()), id: \.element.id) {
+                    index, item in
+                    ClipboardRowView(
+                        item: item,
+                        isHighlighted: index == model.selectedIndex,
+                        positionHint: index < 9 ? index + 1 : nil
+                    )
+                    .id(item.id)
+                    // Hover moves the selection so the mouse and the arrow
+                    // keys never disagree about what Return will paste.
+                    .onHover { if $0 { model.selectedIndex = index } }
+                    .onTapGesture { onActivate(item) }
+                    .contextMenu { menu(for: item) }
                 }
             }
+            .padding(6)
         }
         .frame(maxHeight: .infinity)
     }
